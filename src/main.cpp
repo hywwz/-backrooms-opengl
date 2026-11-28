@@ -19,6 +19,7 @@
 #include "Camera.h"
 #include "Level.h"
 #include "ProcTex.h"
+#include "Audio.h"
 
 static Camera* gCam = nullptr;
 static bool gFirstMouse = true;
@@ -128,6 +129,13 @@ int main(int argc, char** argv) {
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
     glfwSetCursorPosCallback(window, mouseCallback);
     glfwSwapInterval(1);
+
+    Audio audio;
+    bool sndOn = true, mPrev = false;
+    if (!tour) {
+        if (audio.start()) std::cout << "audio: procedural waveOut stream on\n";
+        else { sndOn = false; std::cout << "audio: output device unavailable, running silent\n"; }
+    }
 
     Shader sceneShader("shaders/scene.vert", "shaders/scene.frag");
     Shader mapShader("shaders/map.vert", "shaders/map.frag");
@@ -258,7 +266,7 @@ int main(int argc, char** argv) {
 
     float lastFrame = 0, titleTimer = 0, fpsAccum = 0; int fpsCount = 0;
     bool fogOn = !nofog, fPrev = false;
-    glm::vec2 vel(0); float bobPhase = 0;
+    glm::vec2 vel(0); float bobPhase = 0; int prevStepIdx = 0;
     int shotIdx = 0, tourFrame = 0;
     float simTime = 10.0f;
     int vpIndex = 0;
@@ -279,6 +287,9 @@ int main(int argc, char** argv) {
             bool fNow = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
             if (fNow && !fPrev) fogOn = !fogOn;
             fPrev = fNow;
+            bool mNow = glfwGetKey(window, GLFW_KEY_M) == GLFW_PRESS;
+            if (mNow && !mPrev) { sndOn = !sndOn; audio.setMute(!sndOn); }
+            mPrev = mNow;
             float speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 4.2f : 2.5f;
             glm::vec3 fwd(camera.Front.x, 0, camera.Front.z);
             if (glm::length(fwd) > 1e-4f) fwd = glm::normalize(fwd);
@@ -302,6 +313,12 @@ int main(int argc, char** argv) {
             float bobY = std::sin(bobPhase) * 0.035f * moveAmt + std::sin(simTime * 0.9f) * 0.008f;
             float targetY = level.floorAt(camera.Position.x, camera.Position.z) + EYE_H + bobY;
             camera.Position.y += (targetY - camera.Position.y) * std::min(1.0f, 12.0f * dt);
+            // 步频半周期触发一次脚步
+            int stepIdx = (int)std::floor(bobPhase / 3.14159f);
+            if (stepIdx != prevStepIdx) {
+                if (moveAmt > 0.15f) audio.step(moveAmt);
+                prevStepIdx = stepIdx;
+            }
 
             if (glfwGetKey(window, GLFW_KEY_F12) == GLFW_PRESS) {
                 static float lastShot = -1;
@@ -345,6 +362,10 @@ int main(int argc, char** argv) {
         float fogDensity = fogOn ? 0.095f + 0.008f * std::sin(simTime * 0.15f) : 0.0f;
         sceneShader.setVec3("uFogColor", 0.19f, 0.17f, 0.11f);
         sceneShader.setFloat("uFogDensity", fogDensity);
+        if (level.flickerIdx >= 0) {
+            const Light& FL = level.lights[level.flickerIdx];
+            audio.setHum(lightIntensityAt(FL, simTime) / FL.intensity);
+        }
         for (int i = 0; i < 5; i++) {
             glActiveTexture(GL_TEXTURE0 + i);
             glBindTexture(GL_TEXTURE_2D, tex[i]);
@@ -415,8 +436,8 @@ int main(int argc, char** argv) {
         if (titleTimer > 0.5f) {
             float fps = fpsCount / fpsAccum;
             char title[256];
-            snprintf(title, sizeof(title), "Backrooms v3 | FPS: %.0f | pos(%.1f, %.1f, %.1f) | fog %s | seed %u",
-                fps, camera.Position.x, camera.Position.y, camera.Position.z, fogOn ? "ON" : "OFF", seed);
+            snprintf(title, sizeof(title), "Backrooms v3 | FPS: %.0f | pos(%.1f, %.1f, %.1f) | fog %s | snd %s | seed %u",
+                fps, camera.Position.x, camera.Position.y, camera.Position.z, fogOn ? "ON" : "OFF", sndOn ? "ON" : "OFF", seed);
             glfwSetWindowTitle(window, title);
             titleTimer = 0; fpsAccum = 0; fpsCount = 0;
         }
@@ -424,6 +445,7 @@ int main(int argc, char** argv) {
         glfwSwapBuffers(window);
     }
 
+    audio.stop();
     glfwTerminate();
     return 0;
 }

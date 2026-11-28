@@ -21,7 +21,7 @@ target_include_directories(backrooms PRIVATE
 )
 target_link_libraries(backrooms PRIVATE glfw opengl32)
 if(WIN32)
-    target_link_libraries(backrooms PRIVATE imm32)
+    target_link_libraries(backrooms PRIVATE imm32 winmm)
 endif()
 
 add_custom_command(TARGET backrooms POST_BUILD
