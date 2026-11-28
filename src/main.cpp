@@ -104,11 +104,12 @@ glm::vec3 faceOpen(const Level& lv, const glm::vec3& p) {
 
 int main(int argc, char** argv) {
     unsigned int seed = (unsigned int)time(nullptr);
-    bool tour = false;
+    bool tour = false, nofog = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--seed" && i + 1 < argc) seed = (unsigned int)atoi(argv[++i]);
         if (a == "--tour") tour = true;
+        if (a == "--nofog") nofog = true;
     }
 
     glfwInit();
@@ -216,9 +217,14 @@ int main(int argc, char** argv) {
             vps.push_back({ vp, glm::normalize(lp - vp), 18.0f, 6.85f, "flicker_light" });
         }
         vps.push_back({ level.longPos + eye, level.longDir, 0, 23.0f, "fog_corridor" });
+        if (nofog) {
+            vps.erase(vps.begin() + 1, vps.end());
+            vps[0].name = "fog_off_compare";
+        }
     }
 
     float lastFrame = 0, titleTimer = 0, fpsAccum = 0; int fpsCount = 0;
+    bool fogOn = !nofog, fPrev = false;
     int shotIdx = 0, tourFrame = 0;
     float simTime = 10.0f;
     int vpIndex = 0;
@@ -236,6 +242,9 @@ int main(int argc, char** argv) {
         if (!tour) {
             glfwPollEvents();
             if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) glfwSetWindowShouldClose(window, true);
+            bool fNow = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+            if (fNow && !fPrev) fogOn = !fogOn;
+            fPrev = fNow;
             float speed = (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS) ? 4.2f : 2.5f;
             glm::vec3 fwd(camera.Front.x, 0, camera.Front.z);
             if (glm::length(fwd) > 1e-4f) fwd = glm::normalize(fwd);
@@ -289,8 +298,8 @@ int main(int argc, char** argv) {
         sceneShader.setMat4("uProj", proj);
         sceneShader.setMat4("uView", camera.GetViewMatrix());
         sceneShader.setVec3("uViewPos", camera.Position);
-        float fogDensity = 0.065f + 0.006f * std::sin(simTime * 0.15f);
-        sceneShader.setVec3("uFogColor", 0.16f, 0.145f, 0.095f);
+        float fogDensity = fogOn ? 0.095f + 0.008f * std::sin(simTime * 0.15f) : 0.0f;
+        sceneShader.setVec3("uFogColor", 0.19f, 0.17f, 0.11f);
         sceneShader.setFloat("uFogDensity", fogDensity);
         for (int i = 0; i < 5; i++) {
             glActiveTexture(GL_TEXTURE0 + i);
@@ -347,8 +356,8 @@ int main(int argc, char** argv) {
         if (titleTimer > 0.5f) {
             float fps = fpsCount / fpsAccum;
             char title[256];
-            snprintf(title, sizeof(title), "Backrooms | FPS: %.0f | pos(%.1f, %.1f, %.1f) | seed %u",
-                fps, camera.Position.x, camera.Position.y, camera.Position.z, seed);
+            snprintf(title, sizeof(title), "Backrooms v3 | FPS: %.0f | pos(%.1f, %.1f, %.1f) | fog %s | seed %u",
+                fps, camera.Position.x, camera.Position.y, camera.Position.z, fogOn ? "ON" : "OFF", seed);
             glfwSetWindowTitle(window, title);
             titleTimer = 0; fpsAccum = 0; fpsCount = 0;
         }
