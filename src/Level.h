@@ -261,16 +261,62 @@ private:
                 // 天花板
                 pushQuad({ x0, h00 + WALL_H, z0 }, { x0, h01 + WALL_H, z1 }, { x1, h11 + WALL_H, z1 }, { x1, h10 + WALL_H, z0 },
                     { 0, -1, 0 }, 2, u00, u01, u11, u10);
-                // 四面墙：邻居不可走就立墙
-                auto wall = [&](glm::vec3 a, glm::vec3 b, glm::vec3 n) {
-                    glm::vec2 ua(0, a.y * 0.5f), ub(glm::length(glm::vec2(b.x - a.x, b.z - a.z)) * 0.5f, b.y * 0.5f);
-                    pushQuad(a, b, { b.x, b.y + WALL_H, b.z }, { a.x, a.y + WALL_H, a.z }, n, 0,
-                        ua, ub, { ub.x, ub.y + WALL_H * 0.5f }, { ua.x, ua.y + WALL_H * 0.5f });
+                // 四面墙：邻居不可走就立墙（墙脚踢脚线 + 偶尔一扇闭死的门）
+                auto wall = [&](glm::vec3 a, glm::vec3 b, glm::vec3 n, int side) {
+                    float L = glm::length(glm::vec2(b.x - a.x, b.z - a.z));
+                    float bb = 0.12f;
+                    glm::vec3 a2 = a + glm::vec3(0, bb, 0), b2 = b + glm::vec3(0, bb, 0);
+                    pushQuad(a, b, b2, a2, n, 4,
+                        { 0, a.y * 0.5f }, { L * 0.5f, b.y * 0.5f }, { L * 0.5f, b2.y * 0.5f }, { 0, a2.y * 0.5f });
+                    pushQuad(a2, b2, { b.x, b.y + WALL_H, b.z }, { a.x, a.y + WALL_H, a.z }, n, 0,
+                        { 0, a2.y * 0.5f }, { L * 0.5f, b2.y * 0.5f }, { L * 0.5f, (b.y + WALL_H) * 0.5f }, { 0, (a.y + WALL_H) * 0.5f });
+                    uint32_t h = (uint32_t)(cx * 2654435761u ^ cz * 40503u ^ side * 97u ^ seed);
+                    if (h % 4 == 0) {
+                        glm::vec3 t = glm::normalize(b - a);
+                        glm::vec3 m = (a + b) * 0.5f + n * 0.03f;
+                        pushQuad(m - t * 0.45f, m + t * 0.45f, m + t * 0.45f + glm::vec3(0, 2.1f, 0), m - t * 0.45f + glm::vec3(0, 2.1f, 0),
+                            n, 4, { 0, 0 }, { 0.9f, 0 }, { 0.9f, 2.1f }, { 0, 2.1f });
+                    }
                 };
-                if (cz == 0 || !walkable[cx][cz - 1]) wall({ x0, h00, z0 }, { x1, h10, z0 }, { 0, 0, 1 });
-                if (cz == GRID - 1 || !walkable[cx][cz + 1]) wall({ x1, h11, z1 }, { x0, h01, z1 }, { 0, 0, -1 });
-                if (cx == 0 || !walkable[cx - 1][cz]) wall({ x0, h01, z1 }, { x0, h00, z0 }, { 1, 0, 0 });
-                if (cx == GRID - 1 || !walkable[cx + 1][cz]) wall({ x1, h10, z0 }, { x1, h11, z1 }, { -1, 0, 0 });
+                if (cz == 0 || !walkable[cx][cz - 1]) wall({ x0, h00, z0 }, { x1, h10, z0 }, { 0, 0, 1 }, 0);
+                if (cz == GRID - 1 || !walkable[cx][cz + 1]) wall({ x1, h11, z1 }, { x0, h01, z1 }, { 0, 0, -1 }, 1);
+                if (cx == 0 || !walkable[cx - 1][cz]) wall({ x0, h01, z1 }, { x0, h00, z0 }, { 1, 0, 0 }, 2);
+                if (cx == GRID - 1 || !walkable[cx + 1][cz]) wall({ x1, h10, z0 }, { x1, h11, z1 }, { -1, 0, 0 }, 3);
+                // 天花板管线：贴顶棱柱，两端高度取天花板插值，坡道段也随坡
+                auto pipe = [&](glm::vec3 a, glm::vec3 b) {
+                    glm::vec3 t = glm::normalize(glm::vec3(b.x - a.x, 0, b.z - a.z));
+                    glm::vec3 s(-t.z, 0, t.x);
+                    float hw = 0.08f, drop = 0.13f, embed = 0.05f;
+                    glm::vec3 a0 = a + s * hw, a1 = a - s * hw, b0 = b + s * hw, b1 = b - s * hw;
+                    auto D = [](glm::vec3 q, float dy) { return q + glm::vec3(0, dy, 0); };
+                    auto uvB = [](glm::vec3 q) { return glm::vec2(q.x, q.z) * 0.5f; };
+                    auto uvS = [](glm::vec3 q) { return glm::vec2(q.x + q.z, q.y) * 0.5f; };
+                    pushQuad(D(a0, -drop), D(b0, -drop), D(b1, -drop), D(a1, -drop), { 0, -1, 0 }, 4,
+                        uvB(a0), uvB(b0), uvB(b1), uvB(a1));
+                    pushQuad(D(a0, -drop), D(a0, embed), D(b0, embed), D(b0, -drop), s, 4,
+                        uvS(a0), uvS(D(a0, embed)), uvS(D(b0, embed)), uvS(b0));
+                    pushQuad(D(b1, -drop), D(b1, embed), D(a1, embed), D(a1, -drop), -s, 4,
+                        uvS(b1), uvS(D(b1, embed)), uvS(D(a1, embed)), uvS(a1));
+                    pushQuad(D(a1, -drop), D(a1, embed), D(a0, embed), D(a0, -drop), -t, 4,
+                        uvS(a1), uvS(D(a1, embed)), uvS(D(a0, embed)), uvS(a0));
+                    pushQuad(D(b0, -drop), D(b0, embed), D(b1, embed), D(b1, -drop), t, 4,
+                        uvS(b0), uvS(D(b0, embed)), uvS(D(b1, embed)), uvS(b1));
+                };
+                bool axisX = (cx > 0 && walkable[cx - 1][cz]) || (cx < GRID - 1 && walkable[cx + 1][cz]);
+                bool axisZ = (cz > 0 && walkable[cx][cz - 1]) || (cz < GRID - 1 && walkable[cx][cz + 1]);
+                float tz = 0.45f / CELL, tx = 0.45f / CELL;
+                if (axisX) pipe({ x0, h00 + (h01 - h00) * tz + WALL_H, z0 + 0.45f },
+                    { x1, h10 + (h11 - h10) * tz + WALL_H, z0 + 0.45f });
+                if (axisZ) pipe({ x0 + 0.45f, h00 + (h10 - h00) * tx + WALL_H, z0 },
+                    { x0 + 0.45f, h01 + (h11 - h01) * tx + WALL_H, z1 });
+                // 墙角立柱（参与碰撞）
+                bool wallZ = (cz == 0 || !walkable[cx][cz - 1]);
+                bool wallX = (cx == 0 || !walkable[cx - 1][cz]);
+                uint32_t hp = (uint32_t)(cx * 97u ^ cz * 2654435761u ^ seed);
+                if (wallZ && wallX && hp % 6 == 0) {
+                    addBox({ x0 + 0.22f, h00 + WALL_H * 0.5f, z0 + 0.22f }, { 0.3f, WALL_H, 0.3f }, 2);
+                    obstacles.push_back({ x0 + 0.07f, x0 + 0.37f, z0 + 0.07f, z0 + 0.37f });
+                }
             }
     }
 

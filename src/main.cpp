@@ -131,6 +131,39 @@ int main(int argc, char** argv) {
 
     Shader sceneShader("shaders/scene.vert", "shaders/scene.frag");
     Shader mapShader("shaders/map.vert", "shaders/map.frag");
+    Shader postShader("shaders/post.vert", "shaders/post.frag");
+
+    // 后期 pass：全屏三角形
+    GLuint postVao, postVbo;
+    glGenVertexArrays(1, &postVao); glGenBuffers(1, &postVbo);
+    glBindVertexArray(postVao);
+    glBindBuffer(GL_ARRAY_BUFFER, postVbo);
+    float postTri[] = { -1, -1, 3, -1, -1, 3 };
+    glBufferData(GL_ARRAY_BUFFER, sizeof(postTri), postTri, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
+
+    // 场景先画进 FBO，再经后期 pass 输出到屏幕
+    GLuint fbo, fboTex, fboDepth;
+    int fboW = 0, fboH = 0;
+    glGenFramebuffers(1, &fbo);
+    glGenTextures(1, &fboTex);
+    glGenRenderbuffers(1, &fboDepth);
+    auto resizeFbo = [&](int w, int h) {
+        if (w == fboW && h == fboH) return;
+        fboW = w; fboH = h;
+        glBindTexture(GL_TEXTURE_2D, fboTex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindRenderbuffer(GL_RENDERBUFFER, fboDepth);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, fboTex, 0);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, fboDepth);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    };
 
     Level level;
     level.generate(seed);
@@ -225,6 +258,7 @@ int main(int argc, char** argv) {
 
     float lastFrame = 0, titleTimer = 0, fpsAccum = 0; int fpsCount = 0;
     bool fogOn = !nofog, fPrev = false;
+    glm::vec2 vel(0); float bobPhase = 0;
     int shotIdx = 0, tourFrame = 0;
     float simTime = 10.0f;
     int vpIndex = 0;
@@ -254,11 +288,19 @@ int main(int argc, char** argv) {
             if (glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS) move -= fwd;
             if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS) move += right;
             if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS) move -= right;
+            glm::vec2 targetVel(0);
             if (glm::length(move) > 1e-4f) {
-                move = glm::normalize(move) * speed * dt;
-                level.tryMove(camera.Position, move.x, move.z);
+                move = glm::normalize(move);
+                targetVel = glm::vec2(move.x, move.z) * speed;
             }
-            float targetY = level.floorAt(camera.Position.x, camera.Position.z) + EYE_H;
+            // 加减速平滑，松键后惯性滑停
+            vel += (targetVel - vel) * std::min(1.0f, 10.0f * dt);
+            level.tryMove(camera.Position, vel.x * dt, vel.y * dt);
+            // 走路头部起伏 + 站立时轻微呼吸
+            float moveAmt = std::min(1.0f, glm::length(vel) / 2.5f);
+            bobPhase += glm::length(vel) * dt * 3.6f;
+            float bobY = std::sin(bobPhase) * 0.035f * moveAmt + std::sin(simTime * 0.9f) * 0.008f;
+            float targetY = level.floorAt(camera.Position.x, camera.Position.z) + EYE_H + bobY;
             camera.Position.y += (targetY - camera.Position.y) * std::min(1.0f, 12.0f * dt);
 
             if (glfwGetKey(window, GLFW_KEY_F12) == GLFW_PRESS) {
@@ -289,6 +331,8 @@ int main(int argc, char** argv) {
         }
 
         int w, h; glfwGetFramebufferSize(window, &w, &h);
+        resizeFbo(w, h);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glViewport(0, 0, w, h);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -326,6 +370,21 @@ int main(int argc, char** argv) {
         }
         glBindVertexArray(vao);
         glDrawArrays(GL_TRIANGLES, 0, (GLsizei)level.verts.size());
+
+        // ---- 后期 pass：暗角 + 颗粒 + 色偏 ----
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, w, h);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glDisable(GL_DEPTH_TEST);
+        postShader.use();
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, fboTex);
+        postShader.setInt("uScene", 0);
+        postShader.setFloat("uTime", simTime);
+        postShader.setVec2("uRes", (float)w, (float)h);
+        glBindVertexArray(postVao);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glEnable(GL_DEPTH_TEST);
 
         // ---- 右上角俯视小地图 ----
         int ms = 180, mx = w - ms - 12, my = h - ms - 12;
