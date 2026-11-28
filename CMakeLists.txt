@@ -20,6 +20,9 @@ target_include_directories(backrooms PRIVATE
     third_party/glm
 )
 target_link_libraries(backrooms PRIVATE glfw opengl32)
+if(WIN32)
+    target_link_libraries(backrooms PRIVATE imm32)
+endif()
 
 add_custom_command(TARGET backrooms POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory

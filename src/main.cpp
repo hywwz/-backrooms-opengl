@@ -1,5 +1,10 @@
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
+#ifdef _WIN32
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#include <imm.h>
+#endif
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <iostream>
@@ -113,6 +118,10 @@ int main(int argc, char** argv) {
     GLFWwindow* window = glfwCreateWindow(1280, 720, "Backrooms", nullptr, nullptr);
     if (!window) { std::cout << "window failed\n"; glfwTerminate(); return -1; }
     glfwMakeContextCurrent(window);
+#ifdef _WIN32
+    // 中文输入法会把 WASD 当拼音拦截，解除本窗口的 IME 关联
+    ImmAssociateContext(glfwGetWin32Window(window), NULL);
+#endif
     glfwSetFramebufferSizeCallback(window, framebufferCallback);
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress)) { std::cout << "glad failed\n"; return -1; }
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
