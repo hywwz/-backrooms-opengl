@@ -57,11 +57,11 @@ namespace proctex {
                 float stripe = (x % 32 < 2) ? 0.88f : 1.0f;
                 stripe *= 1.0f + 0.03f * std::sin(x * 6.28318f / 64.0f);
                 float n = 0.88f + 0.24f * fbm(x / 38.0f, y / 38.0f);
-                float stain = sstep(0.60f, 0.78f, fbm(x / 85.0f + 7.3f, y / 85.0f + 3.1f));
+                float stain = sstep(0.66f, 0.82f, fbm(x / 85.0f + 7.3f, y / 85.0f + 3.1f));
                 float r = 0.78f * stripe * n, g = 0.70f * stripe * n, b = 0.45f * stripe * n;
-                r = r * (1 - stain * 0.62f) + 0.30f * stain * 0.62f;
-                g = g * (1 - stain * 0.62f) + 0.28f * stain * 0.62f;
-                b = b * (1 - stain * 0.62f) + 0.20f * stain * 0.62f;
+                r = r * (1 - stain * 0.38f) + 0.40f * stain * 0.38f;
+                g = g * (1 - stain * 0.38f) + 0.39f * stain * 0.38f;
+                b = b * (1 - stain * 0.38f) + 0.27f * stain * 0.38f;
                 int i = (y * SZ + x) * 3;
                 px[i] = (unsigned char)(r * 255); px[i + 1] = (unsigned char)(g * 255); px[i + 2] = (unsigned char)(b * 255);
             }
@@ -74,9 +74,9 @@ namespace proctex {
         for (int y = 0; y < SZ; y++)
             for (int x = 0; x < SZ; x++) {
                 float grain = 0.80f + 0.40f * fbm(x / 5.0f, y / 5.0f);
-                float damp = sstep(0.58f, 0.74f, fbm(x / 70.0f + 11.7f, y / 70.0f + 5.2f));
+                float damp = sstep(0.64f, 0.80f, fbm(x / 70.0f + 11.7f, y / 70.0f + 5.2f));
                 float r = 0.60f * grain, g = 0.53f * grain, b = 0.34f * grain;
-                float k = 1 - damp * 0.55f;
+                float k = 1 - damp * 0.38f;
                 int i = (y * SZ + x) * 3;
                 px[i] = (unsigned char)(r * k * 255); px[i + 1] = (unsigned char)(g * k * 255); px[i + 2] = (unsigned char)(b * k * 255);
             }

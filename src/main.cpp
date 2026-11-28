@@ -289,8 +289,8 @@ int main(int argc, char** argv) {
         sceneShader.setMat4("uProj", proj);
         sceneShader.setMat4("uView", camera.GetViewMatrix());
         sceneShader.setVec3("uViewPos", camera.Position);
-        float fogDensity = 0.052f + 0.006f * std::sin(simTime * 0.15f);
-        sceneShader.setVec3("uFogColor", 0.055f, 0.052f, 0.040f);
+        float fogDensity = 0.065f + 0.006f * std::sin(simTime * 0.15f);
+        sceneShader.setVec3("uFogColor", 0.16f, 0.145f, 0.095f);
         sceneShader.setFloat("uFogDensity", fogDensity);
         for (int i = 0; i < 5; i++) {
             glActiveTexture(GL_TEXTURE0 + i);
