@@ -1,0 +1,8 @@
+build/
+builddbg/
+third_party/glfw-build/
+third_party/glm/doc/
+third_party/glm/test/
+*.log
+screenshots/*.bmp
+pid.txt
