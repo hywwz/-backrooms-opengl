@@ -93,40 +93,27 @@ private:
             float dt = 1.0f / SR;
             t += dt;
             // 灯管嗡嗡：100Hz 基频 + 谐波，幅度跟着闪烁灯增益走
-            float sig = (std::sin(6.28318f * 100 * t) + 0.5f * std::sin(6.28318f * 200 * t)
-                + 0.25f * std::sin(6.28318f * 300 * t))
+            float sig = (std::sin(6.28318f * 100 * t) + 0.35f * std::sin(6.28318f * 200 * t)
+                + 0.12f * std::sin(6.28318f * 300 * t))
                 * 0.020f * (0.65f + 0.35f * hg) * (0.9f + 0.1f * std::sin(6.28318f * 6.3f * t));
             // 楼体风噪：一阶低通白噪 + 极慢起伏
             droneLp += 0.025f * (u(rng) - droneLp);
             sig += droneLp * 0.055f * (0.75f + 0.25f * std::sin(6.28318f * 0.05f * t));
-            // 脚步：低频闷撞 + 二极低通地毯摩擦噪声，无音高、无高频嘶声
+            // 脚步：落地轻击 + 低频体感 + 稍晚的擦地尾音，全噪声、无音高无共振峰
             for (auto& v : voices) {
                 if (v.age > 0.35f) continue;
                 v.age += dt;
                 float w = u(rng);
-                v.s0 += 0.03f * v.k * (w - v.s0);
-                v.s1 += 0.13f * v.k * (w - v.s1);
-                v.s2 += 0.13f * v.k * (v.s1 - v.s2);
-                v.s3 += 0.025f * v.k * (w - v.s3);
-                v.s4 += 0.025f * v.k * (v.s3 - v.s4);
-                float envA = (1.0f - std::exp(-v.age * 600.0f)) * std::exp(-v.age * 40.0f);
-                float envB = (1.0f - std::exp(-v.age * 450.0f)) * std::exp(-v.age * 30.0f);
-                sig += v.loud * (v.s0 * 0.45f * envA + (v.s2 - v.s4) * 0.45f * envB);
-            }
-            // 远处金属呻吟：几十秒一次，缓慢下滑音 + 颤音，音量极低
-            creakTimer -= dt;
-            if (creakTimer <= 0) {
-                creakTimer = 45.0f + (u(rng) * 0.5f + 0.5f) * 35.0f;
-                creakAge = 0;
-                creakDur = 2.5f + (u(rng) * 0.5f + 0.5f) * 1.5f;
-                creakF0 = 150.0f + (u(rng) * 0.5f + 0.5f) * 60.0f;
-            }
-            if (creakAge < creakDur) {
-                float uu = creakAge / creakDur;
-                creakPh += 6.28318f * creakF0 * (1.0f - 0.55f * uu) * dt;
-                sig += std::sin(creakPh) * std::sin(3.14159f * uu) * 0.016f
-                    * (0.7f + 0.3f * std::sin(6.28318f * 7 * creakAge));
-                creakAge += dt;
+                v.s0 += 0.04f * v.k * (w - v.s0);
+                v.s1 += 0.30f * v.k * (w - v.s1);
+                v.s2 += 0.30f * v.k * (v.s1 - v.s2);
+                v.s3 += 0.15f * v.k * (w - v.s3);
+                v.s4 += 0.15f * v.k * (v.s3 - v.s4);
+                float envTap = (1.0f - std::exp(-v.age * 700.0f)) * std::exp(-v.age * 42.0f);
+                float envBody = (1.0f - std::exp(-v.age * 500.0f)) * std::exp(-v.age * 35.0f);
+                float ts = v.age - 0.03f;
+                float envScuff = ts > 0 ? (1.0f - std::exp(-ts * 180.0f)) * std::exp(-ts * 18.0f) : 0.0f;
+                sig += v.loud * (v.s2 * 0.32f * envTap + v.s0 * 0.35f * envBody + v.s4 * 0.18f * envScuff);
             }
             if (muted) sig = 0;
             sig = std::fmax(-0.95f, std::fmin(0.95f, sig));
@@ -146,7 +133,7 @@ private:
     std::mt19937 rng{ 12345 };
     StepVoice voices[4];
     double t = 0;
-    float droneLp = 0, creakTimer = 25, creakAge = 1e9f, creakDur = 1, creakF0 = 180, creakPh = 0;
+    float droneLp = 0;
 };
 
 #endif
