@@ -72,7 +72,7 @@ private:
         }
     }
 
-    struct StepVoice { float age = 1e9f, loud = 0, lp = 0; };
+    struct StepVoice { float age = 1e9f, loud = 0, lp = 0, lp2 = 0, cut = 0.08f, f0 = 70; };
 
     void fill(int16_t* out, int n) {
         std::uniform_real_distribution<float> u(-1.0f, 1.0f);
@@ -81,7 +81,9 @@ private:
             doneSteps++;
             for (auto& v : voices)
                 if (v.age > 0.3f) {
-                    v.age = 0; v.loud = stepLoud.load(std::memory_order_relaxed); v.lp = 0;
+                    v.age = 0; v.loud = stepLoud.load(std::memory_order_relaxed); v.lp = 0; v.lp2 = 0;
+                    v.cut = 0.06f + (u(rng) * 0.5f + 0.5f) * 0.04f;
+                    v.f0 = 60.0f + (u(rng) * 0.5f + 0.5f) * 25.0f;
                     break;
                 }
         }
@@ -97,13 +99,16 @@ private:
             // 楼体风噪：一阶低通白噪 + 极慢起伏
             droneLp += 0.025f * (u(rng) - droneLp);
             sig += droneLp * 0.055f * (0.75f + 0.25f * std::sin(6.28318f * 0.05f * t));
-            // 脚步：低通噪声扑声 + 低频落地声
+            // 脚步：软起音 + 两极低通噪声闷扑 + 低频落地声，每步音色微随机
             for (auto& v : voices) {
-                if (v.age > 0.3f) continue;
+                if (v.age > 0.35f) continue;
                 v.age += dt;
-                v.lp += 0.11f * (u(rng) - v.lp);
-                sig += v.lp * std::exp(-v.age * 28.0f) * 0.16f * v.loud
-                    + std::sin(6.28318f * 65 * v.age) * std::exp(-v.age * 40.0f) * 0.10f * v.loud;
+                v.lp += v.cut * (u(rng) - v.lp);
+                v.lp2 += v.cut * (v.lp - v.lp2);
+                float env = (1.0f - std::exp(-v.age * 250.0f)) * std::exp(-v.age * 16.0f);
+                float thump = std::sin(6.28318f * v.f0 * v.age)
+                    * (1.0f - std::exp(-v.age * 400.0f)) * std::exp(-v.age * 30.0f);
+                sig += (v.lp2 * 0.55f * env + thump * 0.09f) * v.loud;
             }
             // 远处金属呻吟：几十秒一次，缓慢下滑音 + 颤音，音量极低
             creakTimer -= dt;

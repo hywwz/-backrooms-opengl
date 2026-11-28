@@ -309,7 +309,7 @@ int main(int argc, char** argv) {
             level.tryMove(camera.Position, vel.x * dt, vel.y * dt);
             // 走路头部起伏 + 站立时轻微呼吸
             float moveAmt = std::min(1.0f, glm::length(vel) / 2.5f);
-            bobPhase += glm::length(vel) * dt * 3.6f;
+            bobPhase += glm::length(vel) * dt * 2.6f;
             float bobY = std::sin(bobPhase) * 0.035f * moveAmt + std::sin(simTime * 0.9f) * 0.008f;
             float targetY = level.floorAt(camera.Position.x, camera.Position.z) + EYE_H + bobY;
             camera.Position.y += (targetY - camera.Position.y) * std::min(1.0f, 12.0f * dt);
