@@ -72,7 +72,7 @@ private:
         }
     }
 
-    struct StepVoice { float age = 1e9f, loud = 0, s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, k = 1; };
+    struct StepVoice { float age = 1e9f, loud = 0, s0 = 0, s1 = 0, s2 = 0, k = 1; };
 
     void fill(int16_t* out, int n) {
         std::uniform_real_distribution<float> u(-1.0f, 1.0f);
@@ -82,8 +82,8 @@ private:
             for (auto& v : voices)
                 if (v.age > 0.3f) {
                     v.age = 0; v.loud = stepLoud.load(std::memory_order_relaxed);
-                    v.s0 = v.s1 = v.s2 = v.s3 = v.s4 = 0;
-                    v.k = 0.85f + (u(rng) * 0.5f + 0.5f) * 0.3f;
+                    v.s0 = v.s1 = v.s2 = 0;
+                    v.k = 0.8f + (u(rng) * 0.5f + 0.5f) * 0.4f;
                     break;
                 }
         }
@@ -99,21 +99,17 @@ private:
             // 楼体风噪：一阶低通白噪 + 极慢起伏
             droneLp += 0.025f * (u(rng) - droneLp);
             sig += droneLp * 0.055f * (0.75f + 0.25f * std::sin(6.28318f * 0.05f * t));
-            // 脚步：落地轻击 + 低频体感 + 稍晚的擦地尾音，全噪声、无音高无共振峰
+            // 脚步：踩地毯的沙沙声——软起音长尾摩擦噪声 + 极少低频体感
             for (auto& v : voices) {
                 if (v.age > 0.35f) continue;
                 v.age += dt;
                 float w = u(rng);
-                v.s0 += 0.04f * v.k * (w - v.s0);
-                v.s1 += 0.30f * v.k * (w - v.s1);
-                v.s2 += 0.30f * v.k * (v.s1 - v.s2);
-                v.s3 += 0.15f * v.k * (w - v.s3);
-                v.s4 += 0.15f * v.k * (v.s3 - v.s4);
-                float envTap = (1.0f - std::exp(-v.age * 700.0f)) * std::exp(-v.age * 42.0f);
-                float envBody = (1.0f - std::exp(-v.age * 500.0f)) * std::exp(-v.age * 35.0f);
-                float ts = v.age - 0.03f;
-                float envScuff = ts > 0 ? (1.0f - std::exp(-ts * 180.0f)) * std::exp(-ts * 18.0f) : 0.0f;
-                sig += v.loud * (v.s2 * 0.32f * envTap + v.s0 * 0.35f * envBody + v.s4 * 0.18f * envScuff);
+                v.s0 += 0.05f * v.k * (w - v.s0);
+                v.s1 += 0.5f * v.k * (w - v.s1);
+                v.s2 += 0.5f * v.k * (v.s1 - v.s2);
+                float envShh = (1.0f - std::exp(-v.age * 80.0f)) * std::exp(-v.age * 11.0f);
+                float envBody = (1.0f - std::exp(-v.age * 300.0f)) * std::exp(-v.age * 45.0f);
+                sig += v.loud * (v.s2 * 0.26f * envShh + v.s0 * 0.12f * envBody);
             }
             if (muted) sig = 0;
             sig = std::fmax(-0.95f, std::fmin(0.95f, sig));
