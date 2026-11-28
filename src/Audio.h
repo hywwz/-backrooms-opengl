@@ -80,7 +80,7 @@ private:
         while (doneSteps != sc) {
             doneSteps++;
             for (auto& v : voices)
-                if (v.age > 0.3f) {
+                if (v.age > 0.45f) {
                     v.age = 0; v.loud = stepLoud.load(std::memory_order_relaxed);
                     v.s0 = v.s1 = v.s2 = 0;
                     v.k = 0.8f + (u(rng) * 0.5f + 0.5f) * 0.4f;
@@ -99,17 +99,17 @@ private:
             // 楼体风噪：一阶低通白噪 + 极慢起伏
             droneLp += 0.025f * (u(rng) - droneLp);
             sig += droneLp * 0.055f * (0.75f + 0.25f * std::sin(6.28318f * 0.05f * t));
-            // 脚步：踩地毯的沙沙声——软起音长尾摩擦噪声 + 极少低频体感
+            // 脚步：极轻的地毯擦声——30ms 软起音、300ms 散尾、900Hz 以下滚降
             for (auto& v : voices) {
-                if (v.age > 0.35f) continue;
+                if (v.age > 0.5f) continue;
                 v.age += dt;
                 float w = u(rng);
                 v.s0 += 0.05f * v.k * (w - v.s0);
-                v.s1 += 0.5f * v.k * (w - v.s1);
-                v.s2 += 0.5f * v.k * (v.s1 - v.s2);
-                float envShh = (1.0f - std::exp(-v.age * 80.0f)) * std::exp(-v.age * 11.0f);
-                float envBody = (1.0f - std::exp(-v.age * 300.0f)) * std::exp(-v.age * 45.0f);
-                sig += v.loud * (v.s2 * 0.26f * envShh + v.s0 * 0.12f * envBody);
+                v.s1 += 0.25f * v.k * (w - v.s1);
+                v.s2 += 0.25f * v.k * (v.s1 - v.s2);
+                float envShh = (1.0f - std::exp(-v.age * 35.0f)) * std::exp(-v.age * 7.0f);
+                float envBody = (1.0f - std::exp(-v.age * 120.0f)) * std::exp(-v.age * 25.0f);
+                sig += v.loud * (v.s2 * 0.17f * envShh + v.s0 * 0.07f * envBody);
             }
             if (muted) sig = 0;
             sig = std::fmax(-0.95f, std::fmin(0.95f, sig));
